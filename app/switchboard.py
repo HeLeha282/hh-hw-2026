@@ -42,6 +42,12 @@ class Switchboard:
         return True
 
     @staticmethod
+    def create_user(user_id: int, name: str, number: str) -> User:
+        return LocalUser(int(user_id), name.strip(), number) \
+                if number[:2] == LOCAL_PHONE_PREFIX \
+                else ForeignUser(int(user_id), name.strip(), number)
+
+    @staticmethod
     def _parse_raw_call_to_users(raw_call) -> tuple[User, User]:
         input_data = raw_call.split(',')
         try:
@@ -53,8 +59,8 @@ class Switchboard:
                 exc._is_my_error = True
                 raise exc
 
-            caller_number = input_data[2]
-            receiver_number = input_data[5]
+            caller_number = input_data[2].strip()
+            receiver_number = input_data[5].strip()
 
             if not(Switchboard.is_valid_phone_number(caller_number) and Switchboard.is_valid_phone_number(receiver_number)):
                 exc = ValueError("Некорректный номер телефона. Длина номера телефона должна быть от 8 до 15")
@@ -62,13 +68,8 @@ class Switchboard:
                 raise exc
 
             # Предполагаю, что у пользователей может не быть имени, поэтому эту проверку не делаю
-            caller_user = LocalUser(int(input_data[0]), input_data[1].strip(), caller_number) \
-                if caller_number[:2] == LOCAL_PHONE_PREFIX \
-                else ForeignUser(int(input_data[0]), input_data[1].strip(), caller_number)
-
-            receiver_user = LocalUser(int(input_data[3]), input_data[4].strip(), receiver_number) \
-                if receiver_number[:2] == LOCAL_PHONE_PREFIX \
-                else ForeignUser(int(input_data[3]), input_data[4].strip(), receiver_number)
+            caller_user = Switchboard.create_user(input_data[0], input_data[1], caller_number)
+            receiver_user = Switchboard.create_user(input_data[0], input_data[1], receiver_number)
 
         except Exception as e:
             if getattr(e, "_is_my_error", False):#если я кинул это исключение, то оно уже хорошо отформатировано

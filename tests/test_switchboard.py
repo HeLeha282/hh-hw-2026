@@ -91,6 +91,14 @@ def test_register_call_with_incorrect_input_data() -> None:
             ",Ivan Ivanov,+799222222,2,John Smith,+15551234567"
         )
 
+    with pytest.raises(ValueError, match=re.escape(
+            'Неверный формат входных данных. Входные данные должны быть в следующем формате: '
+            '"caller_id,caller_name,caller_phone,receiver_id,receiver_name,receiver_phone"'
+            ', а вы передали их в виде "g,Ivan Ivanov,2,John Smith,+15551234567"')):
+        switchboard.register_call(
+            "g,Ivan Ivanov,2,John Smith,+15551234567"
+        )
+
 
 def test_register_call_with_empty_input_data() -> None:
     switchboard = Switchboard()
