@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from app.users import LocalUser, ForeignUser
 from app.users import User
 
 
@@ -19,20 +20,81 @@ class ActiveCall:
 
 
 class Switchboard:
+    MIN_PHONE_NUMBER_LENGTH = 9
+    MAX_PHONE_NUMBER_LENGTH = 16
+
     def __init__(self) -> None:
         self._active_calls: list[ActiveCall] = []
+        self.cross_border_calls_count = 0
+
+    @staticmethod
+    def is_valid_phone_number(raw_phone_number: str) -> bool:
+        if not raw_phone_number or not raw_phone_number.startswith('+'):
+            return False
+
+        length = len(raw_phone_number)
+        if not (Switchboard.MIN_PHONE_NUMBER_LENGTH <= length <= Switchboard.MAX_PHONE_NUMBER_LENGTH):
+            return False
+
+        if not raw_phone_number[1:].isdigit():
+            return False
+
+        return True
+
+    @staticmethod
+    def create_user(user_id: int, name: str, number: str) -> User:
+        return LocalUser(int(user_id), name.strip(), number) \
+                if number[:2] == LOCAL_PHONE_PREFIX \
+                else ForeignUser(int(user_id), name.strip(), number)
+
+    @staticmethod
+    def _parse_raw_call_to_users(raw_call) -> tuple[User, User]:
+        input_data = raw_call.split(',')
+        try:
+            caller_id = int(input_data[0])
+            receiver_id = int(input_data[3])
+
+            if caller_id <= 0 or receiver_id <= 0:
+                exc = ValueError("Id должен быть больше нуля")
+                exc._is_my_error = True
+                raise exc
+
+            caller_number = input_data[2].strip()
+            receiver_number = input_data[5].strip()
+
+            if not(Switchboard.is_valid_phone_number(caller_number) and Switchboard.is_valid_phone_number(receiver_number)):
+                exc = ValueError("Некорректный номер телефона. Длина номера телефона должна быть от 8 до 15")
+                exc._is_my_error = True
+                raise exc
+
+            # Предполагаю, что у пользователей может не быть имени, поэтому эту проверку не делаю
+            caller_user = Switchboard.create_user(input_data[0], input_data[1], caller_number)
+            receiver_user = Switchboard.create_user(input_data[0], input_data[1], receiver_number)
+
+        except Exception as e:
+            if getattr(e, "_is_my_error", False):#если я кинул это исключение, то оно уже хорошо отформатировано
+                raise e
+            # если это не кинутое мной исключение, то форматируем его сообщение в удобный формат
+            raise ValueError('Неверный формат входных данных. Входные данные должны быть в следующем формате: '
+                             '"caller_id,caller_name,caller_phone,receiver_id,receiver_name,receiver_phone", '
+                             f'а вы передали их в виде "{raw_call}"')
+
+        return caller_user, receiver_user
 
     def register_call(self, raw_call: str) -> ActiveCall:
-        '''
-        Метод должен принимать только 1 строку и возвращать класс ActiveCall.
-        На входе строка должна быть вида "caller_id,caller_name,caller_phone,receiver_id,receiver_name,receiver_phone"
+        caller_user, receiver_user = Switchboard._parse_raw_call_to_users(raw_call)
 
-        Например: "1001,Иван Петров,+71234567890,1085,Адам Яковлев,+71255556666"
-        '''
-        pass  # Удалите `pass` и пишите ваш код
+        active_call = ActiveCall(caller_user, receiver_user)
+
+        if active_call.is_cross_border:
+            self.cross_border_calls_count += 1
+
+        self._active_calls.append(active_call)
+
+        return active_call
 
     def get_active_calls_count(self) -> int:
-        pass  # Удалите `pass` и пишите ваш код
+        return len(self._active_calls)
 
     def get_cross_border_calls_count(self) -> int:
-        pass  # Удалите `pass` и пишите ваш код
+        return self.cross_border_calls_count
